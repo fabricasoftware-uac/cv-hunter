@@ -1,0 +1,71 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    expose:
+      - "3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # Server
+      PORT: ${PORT:-3000}
+      NODE_ENV: ${NODE_ENV:-production}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-https://cv.fabsoft.app}
+
+      # Database
+      DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-cvhunter}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/${POSTGRES_DB:-cv_hunter}}
+
+      # OpenRouter
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_TEXT_MODEL: ${OPENROUTER_TEXT_MODEL:-google/gemini-3.5-flash-lite}
+
+      # Telegram
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
+
+      # Sourcing & Scheduling
+      MIN_MATCH_SCORE: ${MIN_MATCH_SCORE:-70}
+      MAX_JOBS_PER_RUN: ${MAX_JOBS_PER_RUN:-5}
+      GREENHOUSE_BOARDS: ${GREENHOUSE_BOARDS:-nubank,remotecom,gitlab,brex,twilio}
+      LEVER_BOARDS: ${LEVER_BOARDS:-}
+      ASHBY_BOARDS: ${ASHBY_BOARDS:-deel,posthog,resend,supabase}
+      GETONBOARD_ENABLED: ${GETONBOARD_ENABLED-true}
+      SOURCING_CRON_ENABLED: ${SOURCING_CRON_ENABLED:-false}
+      SOURCING_CRON_SCHEDULE: ${SOURCING_CRON_SCHEDULE:-0 9,16 * * 1-5}
+      FOLLOWUP_CRON_SCHEDULE: ${FOLLOWUP_CRON_SCHEDULE:-0 10 * * *}
+      CRON_TIMEZONE: ${CRON_TIMEZONE:-America/Bogota}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-cvhunter}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-cv_hunter}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-cvhunter} -d ${POSTGRES_DB:-cv_hunter}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  pgdata:
